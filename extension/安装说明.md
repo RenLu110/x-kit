@@ -1,85 +1,86 @@
 # X Kit
 
-**六个工具，你来决定开几个。**
+> 2.4.0 本地版：关注列表筛选新增「取关候选」，标出我关注、对方没回关、没写备注，并且发帖很少或很久没发新帖的账号。取关由你自己点 X 原生按钮，插件不会代点，只统计 24 小时内的取关数并在接近 50 个时提醒放慢。只筛选本次已浏览账号，不自动翻页、批量访问或操作账号。该实现不代表 X 的官方批准或零风险承诺；X 对未经许可抓取和自动化的限制仍需注意。
 
-X Kit 是一个本地优先的 Chrome / Edge 扩展，把刷 X 时常用的六件事放在一起：看粉丝数、筛选账号、做备注、存素材、导出正文、减少噪音。每项都有独立滑动开关，也可以一键全开或全关。
+**好内容直接导出，稍后再看就用 X 书签。**
 
-![X Kit 六个功能开关与示例页面](docs/assets/toolkit-demo.png)
+X Kit 是一个本地优先的 Chrome / Edge 扩展，保留五个可独立开关的工具。2.1.0 移除了独立素材库，避免和 X 原生书签重复。
 
-> 上图使用明确标注的示例账号和示例内容。X Kit 不是 X 官方产品。
+## 五项功能
 
-当前为公开预览版。自动化测试与浏览器示例已验证；新增模块的真实 X 实装验证状态见 [发布检查记录](docs/RELEASE-CHECKLIST.md)。
-
-[下载预览版安装包](https://github.com/RenLu110/x-kit/releases) · [提交问题](https://github.com/RenLu110/x-kit/issues)
-
-## 六项功能
-
-| 模块 | 能做什么 | 范围 |
+| 模块 | 用途 | 范围 |
 | --- | --- | --- |
-| 粉丝数显示 | 在用户名旁显示粉丝数，支持简写与完整数字 | 来自 X 已有响应，不主动请求账号数据 |
-| 关注列表筛选 | 关键词、粉丝上下限、升降序、未知数据选项 | 仅本次已浏览账号，不是完整名单 |
-| 账号备注 | 记录这个人是谁、为什么值得看 | 按用户名本地保存；改名后需手动迁移 |
-| 收藏与检索 | 保存帖子或已识别文章，添加用途、标签、私人备注，全文搜索 | 独立素材库，不自动同步或修改 X 书签 |
-| 内容导出 | 单帖、多选当前已加载帖子、已识别文章正文，导出 Markdown 或复制 | 不是自动抓取完整线程；图片保留来源链接，视频回原帖查看 |
-| 信息流降噪 | 关键词、账号规则、白名单；匹配后折叠，可展开 | 只改变本机页面，不拉黑或取关 |
+| 内容导出 | 单帖或选中的已加载内容，预览 Markdown、下载或复制正文与来源 | 不保证线程或文章完整；图片保留来源链接 |
+| 粉丝数显示 | 在用户名旁显示粉丝数 | 来自页面已有响应，不主动查询 |
+| 关注列表筛选 | 认证、简介语言、粉丝区间、关注关系、关键词、本地备注和取关候选；下拉选择，可组合筛选 | 默认收起；仅本次已浏览账号，不是完整名单；取关只能手动点 |
+| 账号备注 | 记住这个人是谁、为什么关注 | 本地按用户名保存，改名后需手动迁移 |
+| 信息流降噪 | 关键词、账号规则和白名单；折叠后可展开 | 只改变本机显示，不拉黑或取关 |
 
-## 安装
+每项都有独立滑动开关，也支持全开、全关。内容导出位于开关列表首位。X Kit 不会读取、同步或修改原生 X 书签。
 
-1. 下载本仓库 ZIP 并解压，或使用发布版安装 ZIP。
-2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
-3. 开启「开发者模式」，点击「加载已解压的扩展程序」。
-4. 选择直接包含 `manifest.json` 的 **extension** 文件夹。发布版 ZIP 解压后可直接选择其根文件夹。
-5. 回到 X，刷新页面。点击工具栏 X Kit 图标，选择需要的功能。
+## 安装与更新
 
-要求 Chrome 114+ 或兼容的 Edge。普通用户无需 Node.js、API Key、付费 API 或另一个账号。没有发布到 Chrome 网上应用店。
+1. 下载代码并解压。Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。
+2. 开启开发者模式，加载直接包含 `manifest.json` 的 `extension` 文件夹。安装 ZIP 解压后可直接选择其根目录。
+3. 回到 X 刷新页面，在工具栏 X Kit 小窗选择功能。
 
-**更新：** 替换插件文件后，在插件小窗点击「重新加载插件」，再刷新具体 X 标签页。小窗会核对页面实际运行脚本的版本，而不只显示安装文件的版本。
+要求 Chrome 114+ 或兼容的 Edge，无需 Node.js、API Key 或另一个账号。更新文件后，先重新加载扩展，再刷新 X 页面。小窗会核对实际页面脚本版本。
 
-## 快速使用
+原生弹窗使用明确的 380px 文档宽度，避免依赖弹窗自身尚未确定的视口尺寸。
 
-- 在关注或粉丝列表顶部，用 `AI` + 最低粉丝数 `1万` 筛选。继续向下滚动原列表可以增加收录范围。
-- 点击账号旁「＋备注」，记录关注理由。关闭备注功能只隐藏入口和标记，不删除笔记。
-- 点击帖子下方「存入素材库」，补上用途（例如选题、案例、工具、待验证）、标签和自己的判断。
-- 在素材库搜索正文、作者、标签和备注，按用途筛选；可编辑或导出当前筛选结果。
-- 导出线程前，先展开正文并滚动加载。点击「导出已加载内容」，勾选需要的帖子；导出会明确标注局部范围。
-- 在素材库的「降噪规则」里每行输入一条关键词或 @账号。白名单优先。空规则不会折叠任何帖子。
+## 使用
 
-六项功能默认开启，降噪规则默认为空。全关后不再显示页面工具；收藏和备注仍可在管理页查看、备份。关闭收藏或备注时禁止新增/修改，数据不会丢失。导出开关控制 Markdown/正文导出，JSON 备份始终可用。
+- 看到值得保留的帖子，点击帖子下方「导出」。可以先看 Markdown 预览，再下载或复制。
+- 导出线程前，展开正文并滚动加载。点击「导出已加载内容」，勾选需要的帖子；详情页默认选择当前作者，回复可另行勾选。
+- 暂时不需要导出的帖子，照常使用 X 原生书签。
+- 关注列表顶部默认只显示一行收起的「筛选账号」。点击展开后，可选择搜索全部字段、昵称/账号或简介，使用「1万以上」「10万以上」快捷条件，或输入自定义粉丝区间，再按粉丝数排序。继续滚动原列表可以增加范围，不会自动展开面板；切换名单时重新收起。
+- 清理关注列表：打开自己的「正在关注」，把「取关候选」选成「全部候选」，然后从头往下滚。原列表里符合条件的人会出现红色标签，其他人变淡。你自己点「正在关注」取关；插件统计 24 小时内取关了几个，接近 50 个时提醒放慢，15 分钟内取关 15 个时提醒先歇一会儿。
+  - 候选＝我关注、对方明确没回关、没写备注，并且发帖少于 10 条或连续 21 天没发新帖。写了备注的人不会进候选。
+  - 「很久没发新帖」靠前后两次记录对比：第一次滚完名单时记下每个人的发帖数，21 天后再滚一遍，发帖数没涨的才算。第一次只能先筛出发帖很少的人。
+- 点击用户名旁「＋备注」记录关注理由。小窗里的「账号备注与降噪设置」可管理备注和规则。
+- 降噪规则每行一条，按字面匹配；白名单优先。空规则不会折叠任何内容。
 
-## 数据与边界
+## 从旧版升级
 
-- 所有设置、手动收藏、备注只保存在当前浏览器。没有后台服务器、统计埋点或数据上传。
-- 卸载插件会删除扩展本地数据，请先导出 JSON 备份。导入采取「合并并保留已有记录」，不覆盖已有条目。
-- 素材库最多 1,500 条，写入总量约 8 MB；达到上限会提示，不静默丢弃内容。
-- 粉丝缓存最多 4,000 个账号，30 分钟到期；列表收录在刷新、离开或切换列表时清空。
-- X 的页面结构和字段可能变化。缺少数据时显示未知；长帖或文章尚未展开/加载时，保存的内容也可能不完整。
-- 文章正文识别仍依赖 X 当前页面结构。优先保证已加载文字和来源链接；不宣称保留所有富文本、视频或完整线程。
+素材库的开关、加入按钮、检索页面和新增/编辑收藏能力均已移除。旧版 `libraryEnabled` 设置不会重新启用它。
 
-详见 [隐私说明](PRIVACY.md)。本扩展只请求 `storage` API 权限，页面脚本范围为 x.com 和 twitter.com。
+**旧收藏不会被自动删除。** 只有检测到旧数据时，设置页底部才显示折叠的「旧版收藏备份」，供导出 JSON 或 Markdown。它不是继续使用素材库的入口。新用户不会看到此区域。
 
-## 开发与验证
+备注导入支持新版备注备份，也能从旧版备份中恢复备注；其中的帖子不再导入。请保留原备份文件。卸载扩展会清除本地数据，请先备份。
+
+## 隐私与边界
+
+没有后台服务器、统计埋点或数据上传，只请求 `storage` API 权限，页面脚本范围仅为 x.com / twitter.com。备注最多 3,000 条，本地数据写入受约 8 MB 上限保护。既有旧收藏只保留用于备份。
+
+取关候选用到的活跃度记录只存本机：你关注的账号的用户名、发帖数和看到的日期，最多 8,000 个，一年没再看到的自动删除；另存最近 7 天的手动取关时间，用于提醒节奏。面板里可以两步确认后清空。
+
+粉丝缓存最多 4,000 个账号，30 分钟到期。列表收录在刷新或切换列表时清空。X 改版可能影响字段和页面识别；缺少数据时不补成0。文章识别依赖页面结构，不能把当前已加载内容称作完整抓取。
+
+[隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md)
+
+## 开发
 
 ```sh
 npm ci --ignore-scripts
 npm test
 ```
 
-安装目录已经构建好。修改 `src/` 后运行 `node build.cjs`。测试覆盖开关独立性、名单隔离、存储写入、保存去重、备份合并、导出范围、降噪白名单和恢复行为。浏览器示例运行 `node preview/serve.cjs`，打开 `http://127.0.0.1:8791/preview/toolkit.html`。
+安装目录已经构建好。修改 `src/` 后运行 `node build.cjs`。测试覆盖五个开关的32种配置、名单筛选、备注、导出、降噪和旧数据保护。浏览器示例运行 `node preview/serve.cjs`，打开 `http://127.0.0.1:8791/preview/toolkit.html`；示例使用虚构数据，不等于原生扩展验收。
 
-请参阅 [贡献指南](CONTRIBUTING.md)、[更新记录](CHANGELOG.md)。代码采用 [MIT License](LICENSE)。
+代码采用 [MIT License](LICENSE)，与 X Corp 无关联。
 
 ---
 
 ## English
 
-**Six tools. You choose which ones stay on.**
+**Export what matters. Use X bookmarks for the rest.**
 
-X Kit is a local-first Chrome/Edge extension for X: follower badges, loaded-list filtering, account notes, a searchable local clipping library, Markdown exports, and reversible noise filtering. Each feature has its own sliding switch. There is no backend, telemetry, API key or account signup.
+X Kit offers five independently switchable tools: content export, follower-count badges, loaded-list filtering, account notes, and reversible noise filtering. Version 2.1 removes the separate clipping library and its save controls. Native X bookmarks are neither read nor modified.
 
-Download this repository, open `chrome://extensions`, enable Developer mode, and load the `extension/` folder. Requires Chrome 114+ or a compatible Edge release. After an update, reload the extension and then refresh the X tab.
+Load the checked-in `extension/` folder through Chrome/Edge's extension developer mode. Requires Chrome 114+. No build tools, API key or signup are needed for installation. Reload the extension and refresh X after updating.
 
-Saved posts support categories, tags and private notes, full-text search, Markdown export, and JSON backup/merge import. This is a separate local library, not a sync of native X bookmarks. Switching a module off keeps its saved data. Uninstalling removes browser extension storage; back up first.
+Exports include selected loaded text and source URLs; they do not claim a complete thread or article. Follower filters only cover accounts rendered during the current visit. Notes and rules stay in local extension storage. There is no backend or telemetry.
 
-Filtering covers accounts rendered during the current visit, not a complete follower list. Exports cover selected, already-loaded posts or detected article text, not an automatically fetched complete thread. Image URLs are preserved; video playback remains at the source. Noise rules fold posts locally and never block or unfollow anyone. Account notes are keyed by handle; rename migration is manual.
+Legacy saved posts are preserved, with a recovery-only JSON/Markdown export section shown only when old data exists. New note backups omit posts; importing an older backup restores notes only and never restores the removed collection feature. Back up before uninstalling.
 
-Development: Node.js 22+, `npm ci --ignore-scripts`, then `npm test`. This runs the build and test suite. See [CONTRIBUTING.md](CONTRIBUTING.md) for release checks. Demo screenshots contain synthetic data. MIT licensed. Not affiliated with X Corp.
+Development: Node.js 22+, `npm ci --ignore-scripts`, then `npm test`. MIT licensed; not affiliated with X Corp.

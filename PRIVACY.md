@@ -1,24 +1,25 @@
 # Privacy / 隐私说明
 
-X Kit has no backend, analytics, telemetry, API key, remote model, or remote executable code. It is independent of X Corp.
+X Kit has no backend, analytics, telemetry, API key, remote model or remote executable code. It is independent of X Corp.
 
-## What stays on your device
+## Local data
 
-- User handles and follower counts observed in X's existing responses: bounded page memory, up to 4,000 records, 30-minute expiry.
-- List membership, displayed names and biographies: bounded page memory for the current list, cleared on navigation/reload.
-- Posts you explicitly save, your labels and notes, and account annotations: `chrome.storage.local` in your browser profile.
-- Six feature switches, number format and noise rules: `chrome.storage.local`.
+- Handles and follower counts from existing X responses: bounded page memory, 4,000 records, 30-minute expiry. When list filtering is enabled on a following/follower page, selected account fields (verification, original biography, estimated biography language, following/followed-by booleans) share this bounded memory. They are not uploaded or persistently stored.
+- Displayed list names, biographies and membership: bounded page memory for the current visit.
+- Account notes, five switches and noise rules: `chrome.storage.local` in the current browser profile.
+- Cleanup assistance (since 2.4): for accounts you follow, seen on a list page with filtering enabled, the handle, post count and first/last seen dates are kept in `chrome.storage.local` to tell whether someone has posted since. Up to 8,000 accounts; entries unseen for a year are removed. A 7-day log of handles and times of unfollows you performed by hand is kept for pacing reminders. Both can be cleared from the filter panel.
+- Previously saved posts from older releases: preserved unchanged for recovery export only. Version 2.1 does not save new posts, edit these records or delete them automatically.
 
-The library is separate from X bookmarks. X Kit does not follow, unfollow, block, like, send messages, or publish posts. Noise filtering only folds local page elements.
+X Kit does not read or modify native X bookmarks. It does not follow, unfollow, block, like, send messages or publish. Noise filtering only folds local page elements. Exports are generated on-device when you request them; image links can make ordinary CDN requests later when rendered by your reader.
 
-The only requested API permission is `storage`. Content scripts are limited to x.com and twitter.com. A local service worker validates and serializes writes. Turning off a feature preserves saved records. Turning off both follower display and list filtering stops response parsing, though transparent request wrappers remain installed until navigation.
+Only the `storage` API permission is requested. Content scripts are limited to x.com and twitter.com. Turning off features preserves notes and rules. Turning off both follower display and filtering stops response parsing until re-enabled.
 
-## Export and deletion
+The extension does not create list API requests, automate scrolling/pagination or bypass limits. Local processing is a technical description, not a guarantee of compliance or endorsement by X. X's terms expressly restrict unauthorized scraping; whether this passive enhancement is covered is not settled by this project.
 
-Exports and backups are created on-device when you click their buttons. JSON imports add new records and skip existing keys. They never overwrite existing records. Removing the extension deletes its local storage; back up first. The library limits new writes to approximately 8 MB and 1,500 saved posts. Browser profiles do not automatically share X Kit data.
-
-Markdown images use links from X's image CDN; opening those links or rendering remote images later makes ordinary requests from your reader. X Kit does not download or upload those images as part of its saving operation. Posts visible only to you can still be saved locally, so review any export before sharing it.
+Note backups are schema 2 JSON. Schema 1 imports restore only notes and report ignored legacy posts. Imports add new records and skip existing keys. Existing legacy data can be exported intact from the recovery section. Removing the extension deletes local storage; back up first. Notes are limited to 3,000 records; total local writes are limited to approximately 8 MB including legacy records.
 
 ## 中文
 
-没有服务器、统计埋点、云端模型或数据上传。收藏和备注仅保存在当前浏览器；列表和粉丝数缓存仅存在当前页面内存中。开关不会删除已存内容，卸载插件会删除扩展本地数据，请先导出 JSON 备份。素材库独立于 X 的书签，不会在 X 上自动关注、取关、点赞、发消息或发布帖子。导出保留原链接，是否分享由你决定。
+没有后台服务器、统计埋点或数据上传。现在只主动保存账号备注、五个功能开关、降噪规则，以及取关候选用到的活跃度记录（你关注的人的用户名、发帖数和日期，外加最近 7 天的手动取关时间，可在面板清空）；插件不会替你关注、取关或点任何按钮；帖子可直接导出，不再保存到独立素材库。X 原生书签不读取、不同步、不修改。
+
+旧版本已保存的收藏不自动删除，只提供备份导出。导入旧备份仅恢复备注，不导入帖子。关闭功能保留已存设置和备注，卸载前请先备份。页面已加载内容、列表覆盖范围和粉丝数都不是完整、实时的全量数据。

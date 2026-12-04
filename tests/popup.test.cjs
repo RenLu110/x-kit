@@ -5,6 +5,27 @@ const path = require("node:path");
 const { JSDOM } = require("jsdom");
 const dir = path.join(__dirname, "../extension");
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("popup has an intrinsic root width independent of Chrome's initial viewport", () => {
+  const css = fs.readFileSync(path.join(dir, "popup.css"), "utf8");
+  const dom = new JSDOM("<style>" + css + "</style><body></body>");
+  try {
+    const html = dom.window.getComputedStyle(
+      dom.window.document.documentElement,
+    );
+    const body = dom.window.getComputedStyle(dom.window.document.body);
+    assert.equal(html.width, "380px");
+    assert.equal(html.minWidth, "380px");
+    assert.equal(body.width, "380px");
+    assert.equal(body.minWidth, "380px");
+    assert.ok(
+      !/\b(?:\d*\.?\d+)(?:vw|vh|dvw|dvh|svw|svh)\b/.test(css),
+      "Popup geometry must not depend on its auto-sized viewport",
+    );
+  } finally {
+    dom.window.close();
+  }
+});
 test("popup loads preferences, reports page status and writes preference changes", async () => {
   const dom = new JSDOM(fs.readFileSync(path.join(dir, "popup.html"), "utf8"), {
     runScripts: "outside-only",
@@ -20,7 +41,7 @@ test("popup loads preferences, reports page status and writes preference changes
     tabs: {
       query: async () => [{ id: 1 }],
       sendMessage: async () => ({
-        version: "2.0.0",
+        version: require("../src/model.js")().version,
         enabled: true,
         users: 4,
         badges: 2,
@@ -36,7 +57,7 @@ test("popup loads preferences, reports page status and writes preference changes
     );
     assert.equal(
       dom.window.document.querySelectorAll('[role="switch"]').length,
-      6,
+      5,
     );
     const select = dom.window.document.querySelector("#format");
     select.value = "exact";

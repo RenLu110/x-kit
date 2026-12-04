@@ -4,8 +4,8 @@
   async function writeEntries(entries) {
     const all = await chrome.storage.local.get(null);
     const merged = { ...all, ...entries };
-    if (Object.keys(merged).filter((k) => k.startsWith("post:")).length > 1500)
-      throw new Error("素材库已达 1,500 条，请先导出备份并整理");
+    if (Object.keys(merged).filter((k) => k.startsWith("note:")).length > 3000)
+      throw new Error("备注已达 3,000 条，请先备份并整理");
     if (
       new TextEncoder().encode(JSON.stringify(merged)).length >
       8 * 1024 * 1024
@@ -16,14 +16,8 @@
   async function handle(message) {
     const state = await chrome.storage.local.get(null);
     const prefs = M.prefs(state);
-    if (message.type === "xkit-save-post") {
-      if (!prefs.libraryEnabled) throw new Error("收藏模块已关闭");
-      const post = M.normalizePost(message.post);
-      const old = state["post:" + post.id];
-      if (old) post.savedAt = old.savedAt;
-      await writeEntries({ ["post:" + post.id]: post });
-      return { post };
-    }
+    if (message.type === "xkit-save-post")
+      throw new Error("素材库功能已移除，请刷新 X 页面后直接导出内容。");
     if (message.type === "xkit-save-note") {
       if (!prefs.notesEnabled) throw new Error("账号备注模块已关闭");
       const note = M.normalizeNote(message.note);
@@ -31,8 +25,7 @@
       return { note };
     }
     if (message.type === "xkit-delete") {
-      if (!/^(?:post:(?:article-)?\d+|note:\w{1,15})$/.test(message.key))
-        throw new Error("无效条目");
+      if (!/^note:\w{1,15}$/.test(message.key)) throw new Error("无效条目");
       const old = state[message.key];
       if (!old) return {};
       await chrome.storage.local.remove(message.key);
@@ -43,30 +36,29 @@
       const entries = {};
       let added = 0,
         skipped = 0;
-      for (const [prefix, items] of [
-        ["post:", incoming.posts],
-        ["note:", incoming.notes],
-      ])
-        for (const value of items) {
-          const key = prefix + (value.id || value.handle);
-          if (state[key] || entries[key]) {
-            skipped++;
-            continue;
-          }
-          entries[key] = value;
-          added++;
+      for (const value of incoming.notes) {
+        const key = "note:" + value.handle;
+        if (state[key] || entries[key]) {
+          skipped++;
+          continue;
         }
+        entries[key] = value;
+        added++;
+      }
       await writeEntries(entries);
-      return { added, skipped };
+      return { added, skipped, ignoredPosts: incoming.ignoredPosts };
     }
     throw new Error("不支持的操作");
   }
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (!message?.type?.startsWith("xkit-") || sender.id !== chrome.runtime.id)
       return;
-    if (["xkit-open-library"].includes(message.type)) {
+    if (["xkit-open-settings", "xkit-open-library"].includes(message.type)) {
+      const view = ["notes", "rules"].includes(message.view)
+        ? message.view
+        : "notes";
       chrome.tabs
-        .create({ url: chrome.runtime.getURL("library.html") })
+        .create({ url: chrome.runtime.getURL("library.html") + "#" + view })
         .then(() => respond({ ok: true }))
         .catch((error) => respond({ ok: false, error: error.message }));
       return true;
@@ -79,12 +71,11 @@
     return true;
   });
   function createModel() {
-  const version = "2.0.0";
+  const version = "2.4.0";
   const defaults = {
     enabled: true,
     filterEnabled: true,
     notesEnabled: true,
-    libraryEnabled: true,
     exportEnabled: true,
     noiseEnabled: true,
     format: "compact",
@@ -93,11 +84,10 @@
     noiseAllow: "",
   };
   const features = [
+    ["exportEnabled", "内容导出", "好内容直接带来源导出，不再重复收藏"],
     ["enabled", "粉丝数显示", "在账号旁显示粉丝数"],
     ["filterEnabled", "关注列表筛选", "关键词、粉丝区间和排序"],
     ["notesEnabled", "账号备注", "记住是谁，以及为什么关注"],
-    ["libraryEnabled", "收藏与检索", "本地素材库、用途、标签和备注"],
-    ["exportEnabled", "内容导出", "帖子、已加载线程与文章正文"],
     ["noiseEnabled", "信息流降噪", "按关键词和账号折叠，可随时展开"],
   ];
   const text = (value, max = 2000) =>
@@ -183,27 +173,6 @@
     if (!h) throw new Error("无效用户名");
     return { handle: h, text: text(raw.text, 5000), updatedAt: Date.now() };
   }
-  function searchPosts(posts, query = "", category = "") {
-    const words = query
-      .normalize("NFKC")
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    return posts
-      .filter(
-        (p) =>
-          (!category || p.category === category) &&
-          words.every((w) =>
-            [p.text, p.author, p.handle, p.title, p.note, ...(p.tags || [])]
-              .join(" ")
-              .normalize("NFKC")
-              .toLowerCase()
-              .includes(w),
-          ),
-      )
-      .sort((a, b) => b.savedAt - a.savedAt);
-  }
   const mdText = (value) =>
     String(value || "").replace(/([\\`*_{}\[\]<>])/g, "\\$1");
   function markdown(posts) {
@@ -267,16 +236,16 @@
   function validateBackup(raw) {
     if (
       raw?.app !== "x-kit" ||
-      raw.schema !== 1 ||
-      !Array.isArray(raw.posts) ||
+      ![1, 2].includes(raw.schema) ||
       !Array.isArray(raw.notes) ||
-      raw.posts.length > 1500 ||
-      raw.notes.length > 3000
+      raw.notes.length > 3000 ||
+      (raw.schema === 1 &&
+        (!Array.isArray(raw.posts) || raw.posts.length > 1500))
     )
-      throw new Error("备份格式不正确或数量超出限制");
+      throw new Error("备注备份格式不正确或数量超出限制");
     return {
-      posts: raw.posts.map(normalizePost),
       notes: raw.notes.map(normalizeNote),
+      ignoredPosts: raw.schema === 1 ? raw.posts.length : 0,
     };
   }
   return {
@@ -289,7 +258,6 @@
     postUrl,
     normalizePost,
     normalizeNote,
-    searchPosts,
     markdown,
     noiseMatch,
     validateBackup,

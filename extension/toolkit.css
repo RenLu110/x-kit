@@ -27,10 +27,19 @@ button.xkit-ui {
   text-overflow: ellipsis;
 }
 .xkit-post-actions {
-  display: flex;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-self: stretch;
   gap: 8px;
   padding: 7px 0;
-  margin-left: 48px;
+  margin: 0;
+}
+.xkit-post-actions button {
+  white-space: nowrap;
+  min-height: 28px;
+  flex: 0 0 auto;
 }
 .xkit-pagebar {
   position: fixed;
@@ -54,6 +63,7 @@ button.xkit-ui {
   width: min(560px, calc(100vw - 32px));
   max-height: 85vh;
   overflow: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 15px 60px #0004;
 }
 .xkit-dialog::backdrop {
@@ -85,6 +95,23 @@ button.xkit-ui {
   background: #fff;
   color: #142b3d;
   font: inherit;
+}
+.xkit-export-preview {
+  margin: 14px 0;
+}
+.xkit-export-preview summary {
+  cursor: pointer;
+  color: #176c9d;
+}
+.xkit-export-preview textarea {
+  min-height: 180px;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.xkit-export-buttons {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
 }
 .xkit-dialog textarea {
   min-height: 95px;

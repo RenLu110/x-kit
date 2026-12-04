@@ -111,6 +111,66 @@ test("XHR hook covers text and JSON, reused XHR, errors and unrelated hosts", as
   assert.equal(emitted.length, 2);
 });
 
+test("profile parsing is opt-in on list routes and never issues extra requests", async () => {
+  let calls = 0,
+    listener;
+  const emitted = [];
+  const payload = {
+    core: { screen_name: "alice" },
+    relationship_counts: { followers: 10 },
+    is_blue_verified: true,
+    profile_bio: { description: "AI 产品研究" },
+    relationship_perspectives: { following: false, followed_by: true },
+  };
+  const scope = {
+    fetch: () => {
+      calls++;
+      return Promise.resolve(new Response(JSON.stringify(payload)));
+    },
+    XMLHttpRequest: class {
+      open() {}
+      addEventListener() {}
+    },
+    location: {
+      href: "https://x.com/owner/following",
+      origin: "https://x.com",
+    },
+    setTimeout,
+    URL,
+    postMessage: (m) => emitted.push(m),
+    addEventListener: (type, fn) => {
+      listener = fn;
+    },
+  };
+  scope.window = scope;
+  const context = vm.createContext(scope);
+  vm.runInContext(source("page-hook.js"), context);
+  const config = (profiles) =>
+    listener({
+      source: vm.runInContext("window", context),
+      origin: "https://x.com",
+      data: { channel: C.CHANNEL, type: "config", enabled: true, profiles },
+    });
+  await scope.fetch("/i/api/graphql/example/Following");
+  await pause(100);
+  assert.equal(emitted.at(-1).records[0].verification, undefined);
+  config(true);
+  await scope.fetch("/i/api/graphql/example/Following");
+  await pause(100);
+  assert.equal(emitted.at(-1).records[0].verification, "blue");
+  assert.equal(emitted.at(-1).records[0].following, false);
+  config(false);
+  await scope.fetch("/i/api/graphql/example/Following");
+  await pause(100);
+  assert.equal(emitted.at(-1).records[0].originalBio, undefined);
+  scope.location.href = "https://x.com/home";
+  config(true);
+  await scope.fetch("/i/api/graphql/example/HomeTimeline");
+  await pause(100);
+  assert.equal(emitted.at(-1).records[0].verification, undefined);
+  assert.equal(calls, 4);
+});
+
 function setup(html) {
   const dom = new JSDOM(html, {
     url: "https://x.com/home",

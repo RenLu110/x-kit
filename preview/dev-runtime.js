@@ -107,7 +107,7 @@
     },
     tabs: {
       query: async () => [{ id: 1 }],
-      sendMessage: async () => ({ version: "2.0.0", users: 12, badges: 8 }),
+      sendMessage: async () => ({ version: "2.2.0", users: 12, badges: 8 }),
       create: async ({ url }) => window.open(url, "_blank"),
     },
   };

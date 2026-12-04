@@ -7,17 +7,45 @@
 * {
   box-sizing: border-box;
 }
+/* Chrome sizes an action popup from its document's intrinsic size.
+   A viewport-relative width here feeds the initial narrow viewport back
+   into that calculation. Both roots must declare the intended width. */
+html {
+  width: 380px;
+  min-width: 380px;
+  overflow: hidden;
+}
 body {
-  width: 370px;
-  padding: 22px;
+  width: 380px;
+  min-width: 380px;
+  height: 548px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px 16px;
   margin: 0;
 }
+.popup-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+header,
+footer,
+.primary,
+.status {
+  flex-shrink: 0;
+}
 header {
-  padding-bottom: 20px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #253242;
 }
 .brand {
-  font-size: 30px;
+  font-size: 25px;
+  margin: 0;
   font-weight: 800;
   letter-spacing: -1px;
 }
@@ -53,19 +81,31 @@ button {
   align-items: center;
   color: #94a6b9;
   font-size: 11px;
-  margin: 14px 0 5px;
+  margin: 8px 0 3px;
+}
+.heading > span,
+.heading button,
+.primary,
+.format-row > label,
+footer button {
+  white-space: nowrap;
+}
+.heading > div {
+  display: flex;
+  flex-shrink: 0;
 }
 .feature {
   display: flex;
   align-items: center;
   position: relative;
   gap: 10px;
-  padding: 12px 0;
+  padding: 7px 0;
   border-bottom: 1px solid #202d3b;
   cursor: pointer;
 }
 .feature > span {
   flex: 1;
+  min-width: 0;
 }
 .feature strong {
   display: block;
@@ -74,14 +114,14 @@ button {
 }
 .feature small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   color: #92a5b7;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 .feature input {
   position: absolute;
   width: 40px;
-  height: 23px;
+  height: 34px;
   right: 0;
   opacity: 0;
   cursor: pointer;
@@ -123,7 +163,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 17px 0;
+  margin: 5px 0;
   font-size: 11px;
   color: #a6b9ca;
 }
@@ -145,28 +185,29 @@ select {
   font-size: 12px;
 }
 .status {
-  margin: 16px 0;
+  margin: 10px 0;
   color: #adc2d4;
+  overflow-wrap: anywhere;
 }
 .status strong {
   font-size: 11px;
 }
 .status p {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
   margin: 5px 0;
 }
 footer {
   border-top: 1px solid #253242;
-  padding-top: 13px;
-  font-size: 9px;
+  padding-top: 8px;
+  font-size: 10px;
   color: #869aac;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 footer button {
-  font-size: 9px;
+  font-size: 10px;
 }
 button:hover {
   filter: brightness(1.15);

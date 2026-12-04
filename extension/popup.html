@@ -8,30 +8,32 @@
   </head>
   <body>
     <header>
-      <div class="brand">X<span>Kit</span></div>
+      <h1 class="brand" translate="no">X<span>Kit</span></h1>
       <p>
         让每次浏览，都有所积累。<span class="version"
           >v<span id="version"></span
         ></span>
       </p>
     </header>
-    <div class="heading">
-      <span>我的六个工具</span>
-      <div>
-        <button id="all-on">全开</button><button id="all-off">全关</button>
+    <main class="popup-main">
+      <div class="heading">
+        <span
+          >我的五个工具 <span id="active-count" aria-live="polite"></span
+        ></span>
+        <div>
+          <button id="all-on">全开</button><button id="all-off">全关</button>
+        </div>
       </div>
-    </div>
-    <section id="features" aria-label="功能开关"></section>
-    <div class="format-row">
-      <label for="format">粉丝数字格式</label
-      ><select id="format">
-        <option value="compact">简写 · 1.2万</option>
-        <option value="exact">完整 · 12,345</option>
-      </select>
-    </div>
-    <button class="primary" id="open-library">
-      打开素材库 · 备注 · 降噪规则
-    </button>
+      <section id="features" aria-label="功能开关"></section>
+      <div class="format-row">
+        <label for="format">粉丝数字格式</label
+        ><select id="format">
+          <option value="compact">简写 · 1.2万</option>
+          <option value="exact">完整 · 12,345</option>
+        </select>
+      </div>
+    </main>
+    <button class="primary" id="open-settings">账号备注与降噪设置</button>
     <section class="status" aria-live="polite">
       <strong id="status">正在连接…</strong>
       <p id="detail"></p>

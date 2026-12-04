@@ -13,13 +13,19 @@ http
     const pathname = new URL(req.url, "http://127.0.0.1").pathname;
     const assetPath =
       pathname === "/demo/following" ? "/preview/following.html" : pathname;
-    const filename = path.resolve(
-      root,
-      "." +
-        decodeURIComponent(
-          assetPath.endsWith("/") ? assetPath + "index.html" : assetPath,
-        ),
-    );
+    const sources = {
+      "/preview/list-filter.js": "src/list-filter.js",
+      "/preview/activity-store.js": "src/activity-store.js",
+    };
+    const filename = sources[pathname]
+        ? path.join(root, sources[pathname])
+        : path.resolve(
+            root,
+            "." +
+              decodeURIComponent(
+                assetPath.endsWith("/") ? assetPath + "index.html" : assetPath,
+              ),
+          );
     if (
       !filename.startsWith(root + path.sep) ||
       !/^\/(preview|extension)\//.test(assetPath)

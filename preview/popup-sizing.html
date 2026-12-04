@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>X Kit 弹窗尺寸回归检查</title>
+    <style>
+      body {
+        font: 14px/1.6 system-ui;
+        background: #eaf0f5;
+        color: #234;
+        margin: 24px;
+      }
+      h1 {
+        font-size: 20px;
+      }
+      .panels {
+        display: flex;
+        align-items: flex-start;
+        gap: 36px;
+      }
+      iframe {
+        border: 0;
+        height: 548px;
+        background: #101923;
+      }
+      #narrow {
+        width: 120px;
+      }
+      #normal {
+        width: 380px;
+      }
+      .note {
+        max-width: 740px;
+        color: #567;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>弹窗尺寸回归检查</h1>
+    <p class="note">
+      左侧故意从 120px 窄视口开始，检查文档是否仍声明 380px
+      内在宽度；右侧检查完整布局。此页不是 Chrome 原生扩展弹窗验收。
+    </p>
+    <div class="panels">
+      <section>
+        <p>初始窄视口 · 120px</p>
+        <iframe
+          id="narrow"
+          title="初始窄视口检查"
+          src="/extension/popup.html"
+        ></iframe>
+      </section>
+      <section>
+        <p>目标尺寸 · 380 × 548px</p>
+        <iframe
+          id="normal"
+          title="完整弹窗布局检查"
+          src="/extension/popup.html"
+        ></iframe>
+      </section>
+    </div>
+  </body>
+</html>

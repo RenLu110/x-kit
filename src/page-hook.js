@@ -7,6 +7,7 @@
   const pending = new Map();
   let timer;
   let enabled = true;
+  let profiles = false;
   function flush() {
     timer = null;
     if (!pending.size) return;
@@ -26,8 +27,15 @@
   function ingest(data) {
     if (!enabled) return;
     const now = Date.now();
-    for (const user of C.extract(data)) {
-      const record = { ...user, at: now };
+    const readProfiles =
+      profiles && !!C.listRoute(new URL(location.href).pathname);
+    for (const user of C.extract(data, { profiles: readProfiles })) {
+      const previous = cache.get(user.handle);
+      const record = {
+        ...(previous && now - previous.at < C.TTL ? previous : {}),
+        ...user,
+        at: now,
+      };
       cache.delete(user.handle);
       cache.set(user.handle, record);
       pending.set(user.handle, record);
@@ -45,9 +53,21 @@
       return;
     if (event.data.type === "config") {
       enabled = event.data.enabled === true;
+      profiles = event.data.profiles === true;
       if (!enabled) {
         cache.clear();
         pending.clear();
+      } else if (!profiles) {
+        for (const collection of [cache, pending])
+          for (const [key, record] of collection) {
+            if (C.count(record.count))
+              collection.set(key, {
+                handle: record.handle,
+                count: record.count,
+                at: record.at,
+              });
+            else collection.delete(key);
+          }
       }
       return;
     }

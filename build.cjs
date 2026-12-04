@@ -21,6 +21,9 @@ for (const name of [
   template = template.replace("/* LIST_FILTER_FACTORY */", () =>
     fs.readFileSync(path.join(root, "src/list-filter.js"), "utf8"),
   );
+  template = template.replace("/* ACTIVITY_STORE_FACTORY */", () =>
+    fs.readFileSync(path.join(root, "src/activity-store.js"), "utf8"),
+  );
   template = template.replace("/* MODEL_FACTORY */", () =>
     fs
       .readFileSync(path.join(root, "src/model.js"), "utf8")

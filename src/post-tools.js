@@ -1,13 +1,7 @@
-function createPostTools({
-  M,
-  settings,
-  getSettings,
-  postMap,
-  noteMap,
-  schedule,
-}) {
+function createPostTools({ M, getSettings, noteMap, schedule }) {
   let dialog = null,
     bar = null;
+  let returnFocus = null;
   const revealed = new WeakMap();
   function message(value) {
     return chrome.runtime.sendMessage(value).then((r) => {
@@ -20,6 +14,7 @@ function createPostTools({
     const clone = el.cloneNode(true);
     clone.querySelectorAll(".xkit-ui,script,style").forEach((n) => n.remove());
     clone.querySelectorAll("img[alt]").forEach((n) => n.replaceWith(n.alt));
+    clone.querySelectorAll("br").forEach((n) => n.replaceWith("\n"));
     return clone.textContent.trim();
   }
   function readPost(node) {
@@ -80,27 +75,43 @@ function createPostTools({
     const a = document.createElement("a");
     a.href = url;
     a.download = name;
+    document.body.append(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
-  function close() {
+  function close(force = false) {
+    if (
+      !force &&
+      dialog?.dataset.dirty === "true" &&
+      !confirm("还有未保存的改动，确认关闭？")
+    )
+      return false;
     dialog?.remove();
     dialog = null;
+    if (returnFocus?.isConnected) returnFocus.focus();
+    return true;
   }
   function box(title) {
-    close();
+    if (!close()) return null;
+    returnFocus = document.activeElement;
     dialog = document.createElement("dialog");
     dialog.className = "xkit-ui xkit-dialog";
     const h = document.createElement("h2");
+    h.id = "xkit-dialog-title";
+    dialog.setAttribute("aria-labelledby", h.id);
     h.textContent = title;
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = "关闭";
     cancel.className = "xkit-close";
-    cancel.onclick = close;
+    cancel.onclick = () => close();
     dialog.append(h, cancel);
     document.body.append(dialog);
-    dialog.addEventListener("cancel", close);
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
     dialog.showModal?.();
     if (!dialog.open) dialog.setAttribute("open", "");
     return dialog;
@@ -110,6 +121,8 @@ function createPostTools({
     wrap.textContent = label;
     const input = document.createElement(multiline ? "textarea" : "input");
     input.value = value;
+    input.name = label;
+    input.autocomplete = "off";
     input.maxLength = multiline ? 5000 : 400;
     wrap.append(input);
     parent.append(wrap);
@@ -129,54 +142,10 @@ function createPostTools({
     parent.append(b);
     return b;
   }
-  function editPost(post) {
-    if (!getSettings().libraryEnabled) return;
-    const existing = postMap.get(post.id);
-    const p = {
-      ...post,
-      ...(existing
-        ? {
-            tags: existing.tags,
-            note: existing.note,
-            category: existing.category,
-            savedAt: existing.savedAt,
-          }
-        : {}),
-    };
-    const d = box(existing ? "更新本地收藏" : "存入本地素材库");
-    d.dataset.module = "libraryEnabled";
-    const info = document.createElement("p");
-    info.textContent =
-      "保存当前已加载内容；和 X 的书签分开管理。" + p.text.slice(0, 120);
-    d.append(info);
-    const category = field(d, "用途（如选题、案例、工具、待验证）", p.category);
-    const tags = field(d, "标签（逗号分隔）", p.tags?.join("，"));
-    const note = field(d, "为什么保存 / 我的备注", p.note, true);
-    const result = status(d);
-    const save = button(d, "保存", async () => {
-      save.disabled = true;
-      try {
-        if (!getSettings().libraryEnabled) throw new Error("收藏模块已关闭");
-        await message({
-          type: "xkit-save-post",
-          post: {
-            ...p,
-            category: category.value,
-            tags: tags.value,
-            note: note.value,
-          },
-        });
-        result.textContent = "已保存到本地素材库";
-        save.textContent = "已保存";
-      } catch (error) {
-        result.textContent = error.message;
-        save.disabled = false;
-      }
-    });
-  }
   function editNote(handle) {
     if (!getSettings().notesEnabled) return;
     const d = box("@" + handle + " 的备注");
+    if (!d) return;
     d.dataset.module = "notesEnabled";
     const input = field(
       d,
@@ -187,28 +156,43 @@ function createPostTools({
     const result = status(d);
     const save = button(d, "保存备注", async () => {
       save.disabled = true;
+      save.textContent = "保存中…";
+      input.disabled = true;
       try {
         await message({
           type: "xkit-save-note",
           note: { handle, text: input.value },
         });
         result.textContent = "备注已保存";
+        d.dataset.dirty = "false";
       } catch (e) {
         result.textContent = e.message;
+      } finally {
         save.disabled = false;
+        save.textContent = "保存备注";
+        input.disabled = false;
       }
     });
+    input.addEventListener("input", () => {
+      d.dataset.dirty = "true";
+      result.textContent = "有未保存的改动";
+    });
+    input.focus();
   }
   function exportSelection(single) {
     if (!getSettings().exportEnabled) return;
-    const list = single ? [single] : posts();
+    let list = single ? [single] : posts();
     const article = readArticle();
     if (!single && article) list.unshift(article);
+    list = list.filter(
+      (p, i, a) => a.findIndex((item) => item.id === p.id) === i,
+    );
     const d = box("导出已加载内容");
+    if (!d) return;
     d.dataset.module = "exportEnabled";
     const info = document.createElement("p");
     info.textContent =
-      "先在 X 展开长文并滚动加载，再选择要导出的帖子。线程只包含当前已加载的部分。";
+      "先展开正文并滚动加载，再选择要导出的内容。仅包含当前已加载部分；帖子详情页默认选择当前作者，回复可另行勾选。";
     d.append(info);
     const checks = [];
     for (const p of list) {
@@ -216,7 +200,11 @@ function createPostTools({
       label.className = "xkit-export-choice";
       const input = document.createElement("input");
       input.type = "checkbox";
-      input.checked = true;
+      const owner = location.pathname
+        .match(/^\/(\w+)\/status\//)?.[1]
+        ?.toLowerCase();
+      input.checked =
+        !!single || !owner || p.kind === "article" || p.handle === owner;
       label.append(
         input,
         document.createTextNode(
@@ -227,9 +215,40 @@ function createPostTools({
       checks.push([input, p]);
     }
     const result = status(d);
-    result.textContent = list.length
-      ? `已加载 ${list.length} 条，可取消勾选无关回复`
-      : "当前未识别到帖子或文章正文";
+    const previewBox = document.createElement("details");
+    previewBox.className = "xkit-export-preview";
+    const summary = document.createElement("summary");
+    summary.textContent = "预览将导出的 Markdown";
+    const preview = document.createElement("textarea");
+    preview.readOnly = true;
+    preview.setAttribute("aria-label", "Markdown 导出预览");
+    preview.name = "markdown-preview";
+    previewBox.append(summary, preview);
+    d.append(previewBox);
+    const selectedPosts = () =>
+      checks.filter(([c]) => c.checked).map(([, p]) => p);
+    const refreshPreview = () => {
+      const selected = selectedPosts();
+      preview.value = selected.length ? M.markdown(selected) : "";
+      result.textContent = list.length
+        ? `已选择 ${selected.length} / 已加载 ${list.length} 条`
+        : "当前未识别到正文，请先在 X 打开帖子并加载内容。";
+    };
+    checks.forEach(([input]) =>
+      input.addEventListener("change", refreshPreview),
+    );
+    refreshPreview();
+    const choices = document.createElement("div");
+    choices.className = "xkit-export-buttons";
+    d.append(choices);
+    button(choices, "全选", () => {
+      checks.forEach(([c]) => (c.checked = true));
+      refreshPreview();
+    });
+    button(choices, "取消全选", () => {
+      checks.forEach(([c]) => (c.checked = false));
+      refreshPreview();
+    });
     button(d, "下载 Markdown", () => {
       if (!getSettings().exportEnabled) return;
       const selected = checks.filter(([c]) => c.checked).map(([, p]) => p);
@@ -238,7 +257,8 @@ function createPostTools({
         return;
       }
       download(M.markdown(selected), "x-kit-" + Date.now() + ".md");
-      result.textContent = "已生成 Markdown";
+      result.textContent =
+        "已生成文件并请求浏览器下载；若未出现文件，可展开预览复制内容。";
     });
     button(d, "复制正文与来源", async () => {
       try {
@@ -254,7 +274,8 @@ function createPostTools({
   }
   function update() {
     const s = getSettings();
-    if (dialog && dialog.dataset.module && !s[dialog.dataset.module]) close();
+    if (dialog && dialog.dataset.module && !s[dialog.dataset.module])
+      close(true);
     document.querySelectorAll(".xkit-note-button").forEach((b) => {
       const a = b.closest("a");
       const m = a && new URL(a.href).pathname.match(/^\/(\w+)\/?$/);
@@ -307,32 +328,28 @@ function createPostTools({
         tools = null;
         revealed.delete(node);
       }
-      if (!s.libraryEnabled && !s.exportEnabled) {
+      if (!s.exportEnabled) {
         tools?.remove();
       } else {
         if (!tools) {
           tools = document.createElement("div");
           tools.className = "xkit-ui xkit-post-actions";
           tools.dataset.id = p.id;
-          node.append(tools);
+          const nativeActions = node
+            .querySelector('[data-testid="reply"]')
+            ?.closest('[role="group"]');
+          if (nativeActions && nativeActions.parentElement !== node)
+            nativeActions.after(tools);
+          else
+            (
+              node.querySelector('[data-testid="tweetText"]')?.parentElement ||
+              node
+            ).append(tools);
         }
-        const marker = [
-          s.libraryEnabled,
-          s.exportEnabled,
-          postMap.has(p.id),
-        ].join("|");
+        const marker = String(s.exportEnabled);
         if (tools.dataset.state !== marker) {
           tools.replaceChildren();
           tools.dataset.state = marker;
-          if (s.libraryEnabled)
-            button(
-              tools,
-              postMap.has(p.id) ? "已收藏 · 编辑" : "存入素材库",
-              (e) => {
-                e.stopPropagation();
-                editPost(readPost(node));
-              },
-            );
           if (s.exportEnabled)
             button(tools, "导出", (e) => {
               e.stopPropagation();
@@ -373,7 +390,7 @@ function createPostTools({
         node.classList.remove("xkit-folded");
         node.querySelector(".xkit-noise-notice")?.remove();
       });
-    const needsBar = s.libraryEnabled || s.exportEnabled || s.noiseEnabled;
+    const needsBar = s.exportEnabled || s.noiseEnabled;
     if (!needsBar) {
       bar?.remove();
       bar = null;
@@ -384,27 +401,17 @@ function createPostTools({
         bar.setAttribute("aria-label", "X Kit 工具");
         document.body.append(bar);
       }
-      const key = [
-        s.libraryEnabled,
-        s.exportEnabled,
-        s.noiseEnabled,
-        !!readArticle(),
-      ].join("|");
+      const key = [s.exportEnabled, s.noiseEnabled, !!readArticle()].join("|");
       if (bar.dataset.state !== key) {
         bar.dataset.state = key;
         bar.replaceChildren();
-        if (s.libraryEnabled) {
-          button(bar, "素材库", () =>
-            message({ type: "xkit-open-library" }).catch(() => {}),
-          );
-          if (readArticle())
-            button(bar, "收藏文章", () => editPost(readArticle()));
-        }
         if (s.exportEnabled)
           button(bar, "导出已加载内容", () => exportSelection());
         if (s.noiseEnabled)
           button(bar, "降噪规则", () =>
-            message({ type: "xkit-open-library" }).catch(() => {}),
+            message({ type: "xkit-open-settings", view: "rules" }).catch(
+              () => {},
+            ),
           );
       }
     }

@@ -1,7 +1,7 @@
 const initial = [
   ["demo_alice", "示例 Alice", "AI 产品研究 · 分享真实落地案例", 17456],
   ["demo_bob", "示例 Bob", "AI 工具测评 · 设计与效率", 3200],
-  ["demo_carol", "示例 Carol", "独立开发 · 产品定价与增长", 35678],
+  ["demo_carol", "示例 Carol", "Independent developer · Product pricing and growth", 35678],
   ["demo_unknown", "示例 新账号", "AI 内容创作 · 暂无粉丝数据", null],
 ];
 function addRows(users) {
@@ -45,3 +45,7 @@ document.querySelector("#load").addEventListener("click", (event) => {
   event.target.disabled = true;
   event.target.textContent = "已加载 1 个新账号";
 });
+
+// Demo-only controls for visual checks; never included in the install package.
+const themeButton=document.createElement('button');themeButton.id='theme-preview';themeButton.textContent='切换为深色示例';document.querySelector('#load').after(themeButton);
+let themeIndex=0;themeButton.addEventListener('click',()=>{themeIndex=(themeIndex+1)%3;const palette=[['#fff','#0f1419','#eff3f4','切换为深色示例'],['#000','#e7e9ea','#2f3336','切换为深蓝示例'],['#15202b','#f7f9f9','#38444d','切换为浅色示例']][themeIndex];document.body.style.backgroundColor=palette[0];document.body.style.color=palette[1];document.querySelector('main').style.backgroundColor=palette[0];document.querySelector('main').style.borderColor=palette[2];document.querySelectorAll('[data-testid="UserCell"]').forEach(cell=>{cell.style.backgroundColor=palette[0];cell.style.color=palette[1];cell.style.borderColor=palette[2];});themeButton.textContent=palette[3];});

@@ -1,10 +1,9 @@
 function createModel() {
-  const version = "2.0.0";
+  const version = "2.4.0";
   const defaults = {
     enabled: true,
     filterEnabled: true,
     notesEnabled: true,
-    libraryEnabled: true,
     exportEnabled: true,
     noiseEnabled: true,
     format: "compact",
@@ -13,11 +12,10 @@ function createModel() {
     noiseAllow: "",
   };
   const features = [
+    ["exportEnabled", "内容导出", "好内容直接带来源导出，不再重复收藏"],
     ["enabled", "粉丝数显示", "在账号旁显示粉丝数"],
     ["filterEnabled", "关注列表筛选", "关键词、粉丝区间和排序"],
     ["notesEnabled", "账号备注", "记住是谁，以及为什么关注"],
-    ["libraryEnabled", "收藏与检索", "本地素材库、用途、标签和备注"],
-    ["exportEnabled", "内容导出", "帖子、已加载线程与文章正文"],
     ["noiseEnabled", "信息流降噪", "按关键词和账号折叠，可随时展开"],
   ];
   const text = (value, max = 2000) =>
@@ -103,27 +101,6 @@ function createModel() {
     if (!h) throw new Error("无效用户名");
     return { handle: h, text: text(raw.text, 5000), updatedAt: Date.now() };
   }
-  function searchPosts(posts, query = "", category = "") {
-    const words = query
-      .normalize("NFKC")
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    return posts
-      .filter(
-        (p) =>
-          (!category || p.category === category) &&
-          words.every((w) =>
-            [p.text, p.author, p.handle, p.title, p.note, ...(p.tags || [])]
-              .join(" ")
-              .normalize("NFKC")
-              .toLowerCase()
-              .includes(w),
-          ),
-      )
-      .sort((a, b) => b.savedAt - a.savedAt);
-  }
   const mdText = (value) =>
     String(value || "").replace(/([\\`*_{}\[\]<>])/g, "\\$1");
   function markdown(posts) {
@@ -187,16 +164,16 @@ function createModel() {
   function validateBackup(raw) {
     if (
       raw?.app !== "x-kit" ||
-      raw.schema !== 1 ||
-      !Array.isArray(raw.posts) ||
+      ![1, 2].includes(raw.schema) ||
       !Array.isArray(raw.notes) ||
-      raw.posts.length > 1500 ||
-      raw.notes.length > 3000
+      raw.notes.length > 3000 ||
+      (raw.schema === 1 &&
+        (!Array.isArray(raw.posts) || raw.posts.length > 1500))
     )
-      throw new Error("备份格式不正确或数量超出限制");
+      throw new Error("备注备份格式不正确或数量超出限制");
     return {
-      posts: raw.posts.map(normalizePost),
       notes: raw.notes.map(normalizeNote),
+      ignoredPosts: raw.schema === 1 ? raw.posts.length : 0,
     };
   }
   return {
@@ -209,7 +186,6 @@ function createModel() {
     postUrl,
     normalizePost,
     normalizeNote,
-    searchPosts,
     markdown,
     noiseMatch,
     validateBackup,

@@ -66,6 +66,8 @@
       input.disabled = false;
     }
     document.querySelector("#format").value = p.format;
+    document.querySelector("#active-count").textContent =
+      `· ${M.features.filter(([key]) => p[key]).length}/${M.features.length} 已开`;
     await refresh();
   }
   document.querySelector("#format").addEventListener("change", async (e) => {
@@ -89,8 +91,17 @@
         status.textContent = e.message;
       }
     });
-  document.querySelector("#open-library").onclick = () =>
-    chrome.tabs.create({ url: chrome.runtime.getURL("library.html") });
+  document.querySelector("#open-settings").onclick = () =>
+    chrome.tabs.create({
+      url: chrome.runtime.getURL("library.html") + "#notes",
+    });
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (
+      area === "local" &&
+      Object.keys(changes).some((key) => Object.hasOwn(M.defaults, key))
+    )
+      init().catch((e) => (status.textContent = e.message));
+  });
   document.querySelector("#reload").onclick = () => chrome.runtime.reload();
   init().catch((e) => (status.textContent = "无法读取设置：" + e.message));
   /* MODEL_FACTORY */

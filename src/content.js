@@ -4,16 +4,26 @@
   const M = createModel();
   const cache = new Map();
   let settings = { ...M.defaults };
-  const postMap = new Map(),
-    noteMap = new Map();
+  const noteMap = new Map();
   let timer;
   let lastAt = 0;
   const selector = "a[href]";
-  const listFilter = createListFilter({ C, cache, schedule });
+  const activity = createActivityStore({
+    C,
+    storage: chrome.storage?.local?.set ? chrome.storage.local : null,
+    onChange: () => schedule(),
+  });
+  const listFilter = createListFilter({
+    C,
+    cache,
+    schedule,
+    noteMap,
+    getProfile: (handle) => cache.get(handle),
+    activity,
+  });
   const postTools = createPostTools({
     M,
     getSettings: () => settings,
-    postMap,
     noteMap,
     schedule,
   });
@@ -21,7 +31,7 @@
     return (
       r &&
       C.handle(r.handle) &&
-      C.count(r.count) &&
+      C.sanitizeRecord(r) &&
       Number.isFinite(r.at) &&
       r.at <= Date.now() + 5000 &&
       Date.now() - r.at < C.TTL
@@ -40,8 +50,13 @@
       if (!validRecord(r)) continue;
       const name = C.handle(r.handle);
       if ((cache.get(name)?.at || 0) > r.at) continue;
+      const previous = cache.get(name);
       cache.delete(name);
-      cache.set(name, { handle: name, count: r.count, at: r.at });
+      cache.set(name, {
+        ...(previous && Date.now() - previous.at < C.TTL ? previous : {}),
+        ...C.sanitizeRecord(r),
+        at: r.at,
+      });
       lastAt = Math.max(lastAt, r.at);
     }
     while (cache.size > C.LIMIT) cache.delete(cache.keys().next().value);
@@ -82,7 +97,7 @@
         !settings.enabled ||
         !target ||
         target.name !== badge.dataset.xfbHandle ||
-        !cache.has(target.name)
+        !C.count(cache.get(target.name)?.count)
       )
         badge.remove();
     }
@@ -91,7 +106,7 @@
       const target = labelFor(anchor);
       if (!target) continue;
       const record = cache.get(target.name);
-      if (!record) continue;
+      if (!record || !C.count(record.count)) continue;
       let badge = anchor.querySelector(".xfb-badge");
       if (!badge) {
         badge = document.createElement("span");
@@ -114,22 +129,19 @@
   function schedule() {
     if (!timer) timer = setTimeout(render, 120);
   }
+  const ownUi = ".xkit-ui,.xfb-filter,.xfb-badge,.xfb-cleanup-tag";
   const observer = new MutationObserver((changes) => {
     if (
       changes.some((m) => {
-        if (m.target.nodeType === 1 && m.target.closest(".xkit-ui"))
-          return false;
-        if (m.target.parentElement?.closest(".xkit-ui")) return false;
-        if (m.target.nodeType === 1 && m.target.closest(".xfb-filter"))
-          return false;
-        if (m.target.parentElement?.closest(".xfb-filter")) return false;
-        if (m.target.nodeType === 1 && m.target.closest(".xfb-badge"))
-          return false;
-        if (m.target.parentElement?.closest(".xfb-badge")) return false;
+        if (m.target.nodeType === 1 && m.target.closest(ownUi)) return false;
+        if (m.target.parentElement?.closest(ownUi)) return false;
         if (
           m.type === "childList" &&
           [...m.addedNodes, ...m.removedNodes].every(
-            (n) => n.nodeType === 1 && n.classList.contains("xfb-badge"),
+            (n) =>
+              n.nodeType === 1 &&
+              (n.classList.contains("xfb-badge") ||
+                n.classList.contains("xfb-cleanup-tag")),
           )
         )
           return false;
@@ -151,6 +163,7 @@
         channel: C.CHANNEL,
         type: "config",
         enabled: settings.enabled || settings.filterEnabled,
+        profiles: settings.filterEnabled,
       },
       location.origin,
     );
@@ -160,25 +173,25 @@
     .then((value) => {
       settings = M.prefs(value);
       for (const [key, item] of Object.entries(value || {})) {
-        if (key.startsWith("post:")) postMap.set(key.slice(5), item);
         if (key.startsWith("note:")) noteMap.set(key.slice(5), item);
       }
       hookConfig();
       schedule();
     })
     .catch(() => schedule());
+  activity.load();
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const [key, change] of Object.entries(changes)) {
+      if (key === activity.KEY) {
+        activity.external(change.newValue);
+        continue;
+      }
       if (Object.hasOwn(M.defaults, key))
         settings = M.prefs({
           ...settings,
           [key]: change.newValue ?? M.defaults[key],
         });
-      if (key.startsWith("post:"))
-        change.newValue
-          ? postMap.set(key.slice(5), change.newValue)
-          : postMap.delete(key.slice(5));
       if (key.startsWith("note:"))
         change.newValue
           ? noteMap.set(key.slice(5), change.newValue)
@@ -202,6 +215,7 @@
   setInterval(schedule, 60000);
   schedule();
   /* LIST_FILTER_FACTORY */
+  /* ACTIVITY_STORE_FACTORY */
   /* MODEL_FACTORY */
   /* POST_TOOLS_FACTORY */
 })();

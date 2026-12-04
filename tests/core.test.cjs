@@ -2,6 +2,88 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const C = require("../extension/core.js");
 
+test("list metadata follows observed X schema, preserves explicit false, and only forwards allowed fields", () => {
+  const raw = {
+    core: { screen_name: "Example" },
+    relationship_counts: { followers: 12 },
+    is_blue_verified: true,
+    verification: { verified: false, verified_type: "Business" },
+    profile_bio: { description: "AI 产品研究与实践" },
+    profile_description_language: "zh",
+    grok_translated_bio_with_availability: { description: "Translated text" },
+    relationship_perspectives: {
+      following: false,
+      followed_by: true,
+      blocking: true,
+    },
+    location: { location: "never-forward" },
+    secret: "never-forward",
+  };
+  assert.deepEqual(C.extract(raw), [
+    {
+      handle: "example",
+      count: 12,
+      verification: "gold",
+      originalBio: "AI 产品研究与实践",
+      bioLanguage: "zh",
+      following: false,
+      followedBy: true,
+    },
+  ]);
+  assert.deepEqual(C.extract(raw, { profiles: false }), [
+    { handle: "example", count: 12 },
+  ]);
+  assert.deepEqual(
+    C.extract({ core: { screen_name: "missing" }, is_blue_verified: false }),
+    [],
+  );
+  assert.equal(
+    C.extract({
+      ...raw,
+      verification: { verified: false },
+      is_blue_verified: false,
+    })[0].verification,
+    "none",
+  );
+  assert.equal(
+    C.extract({
+      ...raw,
+      verification: { verified: false, verified_type: "Government" },
+    })[0].verification,
+    "grey",
+  );
+  assert.equal(
+    C.extract({ ...raw, verification: { verified: false } })[0].verification,
+    "blue",
+  );
+  assert.equal(
+    C.extract({
+      legacy: { screen_name: "older", followers_count: 9, verified: true },
+    })[0].verification,
+    undefined,
+  );
+});
+
+test("language classification uses original biography, handles mixed scripts and abstains on sparse text", () => {
+  assert.equal(C.bioLanguage("AI 产品研究与实践"), "zh");
+  assert.equal(C.bioLanguage("Independent developer"), "non-zh");
+  assert.equal(C.bioLanguage("分享产品实践 builder"), "mixed");
+  assert.equal(C.bioLanguage("東京で働く研究者"), "non-zh");
+  assert.equal(C.bioLanguage("人工知能研究所", "ja"), "non-zh");
+  for (const s of ["", "AI", "🍀", "https://example.com @hello"])
+    assert.equal(C.bioLanguage(s), "unknown");
+  const r = C.sanitizeRecord({
+    handle: "Alice",
+    following: "false",
+    verification: "unknown",
+    originalBio: "中".repeat(3000),
+    apiKey: "never-forward",
+  });
+  assert.equal(r.originalBio.length, 2000);
+  assert.equal(r.following, undefined);
+  assert.equal(r.apiKey, undefined);
+});
+
 test("current X relationship_counts schema, old legacy schema, v2 and zero followers", () => {
   const data = {
     users: [

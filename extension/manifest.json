@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "X Kit · 本地工具箱",
-  "version": "2.0.0",
-  "description": "六个独立开关：粉丝数、名单筛选、账号备注、本地收藏、内容导出和可撤销降噪。无账号绑定，无数据上传。",
+  "version": "2.4.0",
+  "description": "五个独立开关：内容导出、粉丝数、名单筛选、账号备注和可撤销降噪。保留 X 原生书签，不再重复收藏。",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage"

@@ -1,247 +1,230 @@
 (() => {
   const M = createModel();
+  const $ = (s) => document.querySelector(s);
   let state = {},
-    view = "posts";
-  const $ = (selector) => document.querySelector(selector);
-  function report(text) {
-    $("#status").textContent = text;
-  }
-  async function send(data) {
-    const r = await chrome.runtime.sendMessage(data);
-    if (!r?.ok) throw new Error(r?.error || "操作失败");
-    return r;
-  }
+    view = location.hash === "#rules" ? "rules" : "notes",
+    pageLimit = 50,
+    rulesDirty = false,
+    downloadUrl = null;
   const values = (prefix) =>
     Object.entries(state)
       .filter(([key]) => key.startsWith(prefix))
       .map(([, value]) => value);
+  function report(text) {
+    $("#status").textContent = text;
+  }
+  async function send(message) {
+    const result = await chrome.runtime.sendMessage(message);
+    if (!result?.ok) throw new Error(result?.error || "操作失败");
+    return result;
+  }
   function download(data, name, type) {
-    const url = URL.createObjectURL(new Blob([data], { type }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = URL.createObjectURL(new Blob([data], { type }));
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = name;
+    link.textContent = name;
+    report("已生成文件，若未自动下载可点击： ");
+    $("#status").append(link);
+    link.click();
   }
-  function b(parent, label, fn, disabled = false) {
-    const el = document.createElement("button");
-    el.type = "button";
-    el.textContent = label;
-    el.disabled = disabled;
-    el.onclick = fn;
-    parent.append(el);
-    return el;
+  function button(parent, label, action, disabled = false) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.disabled = disabled;
+    b.onclick = action;
+    parent.append(b);
+    return b;
   }
-  function edit(item, type) {
-    const d = $("#editor");
-    d.replaceChildren();
-    const h = document.createElement("h2");
-    h.textContent = type === "post" ? "编辑素材用途" : "编辑账号备注";
-    d.append(h);
-    const inputs = {};
-    for (const [key, title, multiline] of type === "post"
-      ? [
-          ["category", "用途", false],
-          ["tags", "标签（逗号分隔）", false],
-          ["note", "我的备注", true],
-        ]
-      : [["text", "@" + item.handle + " 的备注", true]]) {
-      const l = document.createElement("label");
-      l.textContent = title;
-      const i = document.createElement(multiline ? "textarea" : "input");
-      i.value = Array.isArray(item[key])
-        ? item[key].join("，")
-        : item[key] || "";
-      i.maxLength = multiline ? 5000 : 400;
-      l.append(i);
-      d.append(l);
-      inputs[key] = i;
-    }
-    const result = document.createElement("p");
-    result.role = "status";
-    d.append(result);
-    b(d, "取消", () => d.close());
-    b(d, "保存", async () => {
+  function edit(note) {
+    const dialog = $("#editor");
+    dialog.replaceChildren();
+    dialog.dataset.dirty = "false";
+    const title = document.createElement("h2");
+    title.id = "editor-title";
+    title.textContent = "@" + note.handle + " 的备注";
+    dialog.setAttribute("aria-labelledby", title.id);
+    dialog.append(title);
+    const label = document.createElement("label");
+    label.textContent = "账号备注";
+    const input = document.createElement("textarea");
+    input.name = "note";
+    input.autocomplete = "off";
+    input.maxLength = 5000;
+    input.value = note.text || "";
+    input.oninput = () => (dialog.dataset.dirty = "true");
+    label.append(input);
+    dialog.append(label);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    dialog.append(status);
+    button(dialog, "取消", () => {
+      if (
+        dialog.dataset.dirty !== "true" ||
+        confirm("还有未保存的改动，确认关闭？")
+      )
+        dialog.close();
+    });
+    const save = button(dialog, "保存备注", async () => {
+      save.disabled = true;
+      save.textContent = "保存中…";
+      input.disabled = true;
       try {
-        const updated = {
-          ...item,
-          ...Object.fromEntries(
-            Object.entries(inputs).map(([k, i]) => [k, i.value]),
-          ),
-        };
-        await send(
-          type === "post"
-            ? { type: "xkit-save-post", post: updated }
-            : { type: "xkit-save-note", note: updated },
-        );
-        d.close();
+        await send({
+          type: "xkit-save-note",
+          note: { handle: note.handle, text: input.value },
+        });
+        dialog.dataset.dirty = "false";
+        dialog.close();
         await load();
-        report("已保存");
-      } catch (e) {
-        result.textContent = e.message;
+        report("备注已保存");
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        save.disabled = false;
+        save.textContent = "保存备注";
+        input.disabled = false;
       }
     });
-    d.showModal();
-  }
-  function filtered() {
-    return M.searchPosts(
-      values("post:"),
-      $("#query").value,
-      $("#category").value,
-    );
-  }
-  async function remove(key) {
-    if (!confirm("删除这条本地记录？不会修改 X 上的书签或账号。")) return;
-    try {
-      await send({ type: "xkit-delete", key });
-      await load();
-      report("已删除本地记录");
-    } catch (e) {
-      report(e.message);
-    }
+    dialog.showModal();
+    input.focus();
   }
   function render() {
-    const prefs = M.prefs(state);
-    $("#total").textContent =
-      `${values("post:").length} 条素材 · ${values("note:").length} 条账号备注`;
-    $("#posts-view").hidden = view !== "posts";
+    const prefs = M.prefs(state),
+      notes = values("note:"),
+      legacy = values("post:");
+    $("#total").textContent = notes.length + " 条账号备注";
+    document.querySelectorAll("[data-view]").forEach((tab) => {
+      const active = tab.dataset.view === view;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
     $("#notes-view").hidden = view !== "notes";
     $("#rules-view").hidden = view !== "rules";
-    $("#query").hidden = view === "rules";
-    $("#category").hidden = view !== "posts";
     $("#module-state").textContent =
-      view === "posts" && !prefs.libraryEnabled
-        ? "收藏模块已关闭，已保存内容仍可查看和备份。"
-        : view === "notes" && !prefs.notesEnabled
-          ? "账号备注模块已关闭，已保存备注仍在。"
-          : view === "rules" && !prefs.noiseEnabled
-            ? "降噪模块已关闭，规则已保留但不生效。"
-            : "";
-    const area = view === "notes" ? $("#notes") : $("#posts");
+      view === "notes" && !prefs.notesEnabled
+        ? "账号备注开关已关闭，已有备注仍保留。"
+        : view === "rules" && !prefs.noiseEnabled
+          ? "降噪开关已关闭，规则保留但暂不生效。"
+          : "";
+    $("#legacy-recovery").hidden = legacy.length === 0;
+    $("#legacy-count").textContent = String(legacy.length);
     if (view === "rules") return;
+    const terms = $("#query")
+      .value.normalize("NFKC")
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const matches = notes.filter((note) =>
+      terms.every((term) =>
+        (note.handle + " " + note.text)
+          .normalize("NFKC")
+          .toLowerCase()
+          .includes(term),
+      ),
+    );
+    const area = $("#notes");
     area.replaceChildren();
-    const items =
-      view === "posts"
-        ? filtered()
-        : values("note:").filter((n) =>
-            (n.handle + " " + n.text)
-              .toLowerCase()
-              .includes($("#query").value.toLowerCase()),
-          );
-    if (!items.length) {
-      const p = document.createElement("p");
-      p.className = "empty";
-      p.textContent =
-        view === "posts"
-          ? "还没有匹配素材。去 X 点击帖子下方的「存入素材库」。"
-          : "还没有匹配备注。去 X 点击账号旁的「＋备注」。";
-      area.append(p);
+    $("#result-count").textContent =
+      "匹配 " +
+      matches.length +
+      " 条 · 已显示 " +
+      Math.min(pageLimit, matches.length) +
+      " 条";
+    $("#show-more").hidden = matches.length <= pageLimit;
+    if (!matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = notes.length
+        ? "没有匹配备注，换个关键词试试。"
+        : "还没有账号备注。去 X 点击用户名旁的「＋备注」。";
+      area.append(empty);
     }
-    for (const item of items) {
+    for (const note of matches.slice(0, pageLimit)) {
       const card = document.createElement("article");
-      const head = document.createElement("div");
-      head.className = "card-head";
-      const title = document.createElement("a");
-      title.textContent =
-        view === "posts"
-          ? item.title || item.author || item.handle || "X 帖子"
-          : "@" + item.handle;
-      title.href = view === "posts" ? item.url : "https://x.com/" + item.handle;
-      title.target = "_blank";
-      title.rel = "noopener noreferrer";
-      head.append(title);
-      card.append(head);
-      if (view === "posts") {
-        const meta = document.createElement("small");
-        meta.textContent =
-          [item.category, ...(item.tags || [])].filter(Boolean).join(" · ") ||
-          "未分类";
-        card.append(meta);
-        const details = document.createElement("details");
-        const summary = document.createElement("summary");
-        summary.textContent = item.text.slice(0, 160) || "查看内容";
-        const body = document.createElement("p");
-        body.textContent =
-          item.text + (item.quoted ? "\n\n引用：\n" + item.quoted : "");
-        details.append(summary, body);
-        card.append(details);
-        if (item.note) {
-          const note = document.createElement("blockquote");
-          note.textContent = item.note;
-          card.append(note);
-        }
-      } else {
-        const p = document.createElement("p");
-        p.textContent = item.text;
-        card.append(p);
-      }
+      const heading = document.createElement("a");
+      heading.href = "https://x.com/" + note.handle;
+      heading.target = "_blank";
+      heading.rel = "noopener noreferrer";
+      heading.textContent = "@" + note.handle;
+      const text = document.createElement("p");
+      text.textContent = note.text;
       const actions = document.createElement("div");
       actions.className = "actions";
-      b(
-        actions,
-        "编辑",
-        () => edit(item, view === "posts" ? "post" : "note"),
-        view === "posts" ? !prefs.libraryEnabled : !prefs.notesEnabled,
-      );
-      if (view === "posts")
-        b(
-          actions,
-          "导出 Markdown",
-          () =>
-            download(
-              M.markdown([item]),
-              "x-kit-" + item.id + ".md",
-              "text/markdown;charset=utf-8",
-            ),
-          !prefs.exportEnabled,
-        );
-      b(actions, "删除", () =>
-        remove(
-          (view === "posts" ? "post:" : "note:") + (item.id || item.handle),
-        ),
-      );
-      card.append(actions);
+      button(actions, "编辑备注", () => edit(note), !prefs.notesEnabled);
+      button(actions, "删除备注", async () => {
+        if (!confirm("删除这条本地账号备注？不会修改 X 账号。")) return;
+        try {
+          await send({ type: "xkit-delete", key: "note:" + note.handle });
+          await load();
+          report("备注已删除");
+        } catch (error) {
+          report(error.message);
+        }
+      });
+      card.append(heading, text, actions);
       area.append(card);
     }
-    $("#export-filtered").disabled = !prefs.exportEnabled || !filtered().length;
   }
   async function load() {
     state = (await chrome.storage.local.get(null)) || {};
-    const previous = $("#category").value;
-    $("#category").replaceChildren(new Option("全部用途", ""));
-    for (const c of [
-      ...new Set(
-        values("post:")
-          .map((p) => p.category)
-          .filter(Boolean),
-      ),
-    ])
-      $("#category").add(new Option(c, c));
-    if ([...$("#category").options].some((o) => o.value === previous))
-      $("#category").value = previous;
+    if (!rulesDirty) {
+      const p = M.prefs(state);
+      $("#keywords").value = p.noiseKeywords;
+      $("#accounts").value = p.noiseAccounts;
+      $("#allow").value = p.noiseAllow;
+    }
     render();
   }
-  for (const button of document.querySelectorAll("[data-view]"))
-    button.onclick = () => {
-      view = button.dataset.view;
-      document
-        .querySelectorAll("[data-view]")
-        .forEach((el) =>
-          el.setAttribute("aria-selected", String(el === button)),
-        );
-      render();
+  function activate(next) {
+    view = next === "rules" ? "rules" : "notes";
+    pageLimit = 50;
+    history.replaceState(null, "", "#" + view);
+    render();
+  }
+  for (const tab of document.querySelectorAll("[data-view]")) {
+    tab.onclick = () => activate(tab.dataset.view);
+    tab.onkeydown = (event) => {
+      const tabs = [...document.querySelectorAll("[data-view]")];
+      let index = tabs.indexOf(tab);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft")
+        index = 1 - index;
+      else if (event.key === "Home") index = 0;
+      else if (event.key === "End") index = 1;
+      else return;
+      event.preventDefault();
+      activate(tabs[index].dataset.view);
+      tabs[index].focus();
     };
-  $("#query").oninput = render;
-  $("#category").onchange = render;
-  $("#export-filtered").onclick = () => {
-    if (M.prefs(state).exportEnabled)
-      download(
-        M.markdown(filtered()),
-        "x-kit-selection.md",
-        "text/markdown;charset=utf-8",
-      );
+  }
+  window.addEventListener("hashchange", () => activate(location.hash.slice(1)));
+  $("#query").oninput = () => {
+    pageLimit = 50;
+    render();
+  };
+  $("#show-more").onclick = () => {
+    pageLimit += 50;
+    render();
   };
   $("#backup").onclick = () =>
+    download(
+      JSON.stringify(
+        {
+          app: "x-kit",
+          schema: 2,
+          createdAt: new Date().toISOString(),
+          notes: values("note:"),
+        },
+        null,
+        2,
+      ),
+      "x-kit-notes-" + Date.now() + ".json",
+      "application/json",
+    );
+  $("#legacy-json").onclick = () =>
     download(
       JSON.stringify(
         {
@@ -254,8 +237,14 @@
         null,
         2,
       ),
-      "x-kit-backup-" + Date.now() + ".json",
+      "x-kit-legacy-backup-" + Date.now() + ".json",
       "application/json",
+    );
+  $("#legacy-md").onclick = () =>
+    download(
+      M.markdown(values("post:")),
+      "x-kit-legacy-posts.md",
+      "text/markdown;charset=utf-8",
     );
   $("#import").onchange = async (event) => {
     const file = event.target.files[0];
@@ -264,38 +253,74 @@
       if (file.size > 9 * 1024 * 1024) throw new Error("备份超过 9 MB");
       const backup = JSON.parse(await file.text());
       M.validateBackup(backup);
-      const r = await send({ type: "xkit-import", backup });
+      const result = await send({ type: "xkit-import", backup });
       await load();
-      report(`已导入 ${r.added} 条；保留已有记录，跳过重复 ${r.skipped} 条`);
-    } catch (e) {
-      report("导入失败：" + e.message);
+      report(
+        "已导入 " +
+          result.added +
+          " 条备注，跳过重复 " +
+          result.skipped +
+          " 条。" +
+          (result.ignoredPosts ? "旧版收藏不再导入，请保留原备份文件。" : ""),
+      );
+    } catch (error) {
+      report("导入失败：" + error.message);
     } finally {
       event.target.value = "";
     }
   };
+  ["#keywords", "#accounts", "#allow"].forEach(
+    (selector) =>
+      ($(selector).oninput = () => {
+        rulesDirty = true;
+        report("规则有未保存的改动，点击“保存规则”后生效。");
+      }),
+  );
   $("#save-rules").onclick = async () => {
+    const save = $("#save-rules");
+    save.disabled = true;
+    save.textContent = "保存中…";
     try {
       await chrome.storage.local.set({
         noiseKeywords: $("#keywords").value.slice(0, 6000),
         noiseAccounts: $("#accounts").value.slice(0, 6000),
         noiseAllow: $("#allow").value.slice(0, 6000),
       });
+      rulesDirty = false;
       await load();
-      report("规则已保存；开启降噪的 X 页面会立即生效");
-    } catch (e) {
-      report(e.message);
+      report(
+        !M.prefs(state).noiseEnabled
+          ? "规则已保存，开启降噪开关后生效。"
+          : !$("#keywords").value.trim() && !$("#accounts").value.trim()
+            ? "规则已保存；当前没有折叠规则。"
+            : "规则已保存，X 页面会立即生效。",
+      );
+    } catch (error) {
+      report(error.message);
+    } finally {
+      save.disabled = false;
+      save.textContent = "保存规则";
     }
   };
-  load()
-    .then(() => {
-      const p = M.prefs(state);
-      $("#keywords").value = p.noiseKeywords;
-      $("#accounts").value = p.noiseAccounts;
-      $("#allow").value = p.noiseAllow;
-    })
-    .catch((e) => report(e.message));
+  $("#editor").addEventListener("cancel", (event) => {
+    if (
+      $("#editor").dataset.dirty === "true" &&
+      !confirm("还有未保存的改动，确认关闭？")
+    )
+      event.preventDefault();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (
+      rulesDirty ||
+      ($("#editor").open && $("#editor").dataset.dirty === "true")
+    ) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   chrome.storage.onChanged.addListener(() =>
-    load().catch((e) => report(e.message)),
+    load().catch((error) => report(error.message)),
   );
+  load().catch((error) => report(error.message));
   /* MODEL_FACTORY */
 })();
